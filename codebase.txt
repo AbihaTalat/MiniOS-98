@@ -1,0 +1,4136 @@
+﻿
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Form1.cs ==========
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using MiniOS.Components;
+using MiniOS.Styles;
+using MiniOS.Applications;
+using MiniOS.Applications.Games;
+
+namespace MiniOS
+{
+    public partial class Form1 : Form
+    {
+        private Panel taskbar = null!;
+        private Panel startMenu = null!;
+        private Button startButton = null!;
+
+        private RetroWallpaper wallpaper = null!;
+        private Label clockLabel = null!;
+        private System.Windows.Forms.Timer clockTimer = null!;
+
+        private FlowLayoutPanel runningAppsPanel = null!;
+
+        private Dictionary<RetroWindow, Button> windowButtons =
+            new Dictionary<RetroWindow, Button>();
+
+        private RetroWindow? activeWindow;
+        
+
+        public Form1()
+        {
+            InitializeComponent();
+            SetupDesktop();
+        }
+
+        // ==========================================
+        // DESKTOP
+        // ==========================================
+
+        private void SetupDesktop()
+        {
+            Text = "MiniOS";
+            WindowState = FormWindowState.Maximized;
+            FormBorderStyle = FormBorderStyle.None;
+            BackColor = Theme.DesktopBlue;
+            KeyPreview = true;
+
+            wallpaper = new RetroWallpaper();
+            Controls.Add(wallpaper);
+            wallpaper.SendToBack();
+
+            Label desktopTitle = new Label
+            {
+                Text = "MiniOS",
+                Font = new Font("Tahoma", 26, FontStyle.Bold),
+                ForeColor = Color.White,
+                AutoSize = true,
+                Location = new Point(35, 25)
+            };
+
+            Controls.Add(desktopTitle);
+            desktopTitle.BringToFront();
+
+            Label subtitle = new Label
+            {
+                Text = "A little world of your own.",
+                Font = new Font("Tahoma", 10),
+                ForeColor = Color.White,
+                AutoSize = true,
+                Location = new Point(40, 75)
+            };
+
+            Controls.Add(subtitle);
+            subtitle.BringToFront();
+
+            AddDesktopIcon("My Computer", "PC", 35, 130,
+                () => OpenFileManager());
+
+            AddDesktopIcon("Notepad", "TXT", 35, 220,
+                () => OpenNotepad());
+
+            AddDesktopIcon("Recycle Bin", "BIN", 35, 310,
+                () => OpenApplication("Recycle Bin", false));
+
+            AddDesktopIcon("Calculator", "CALC", 35, 400,
+                () => OpenApplication("Calculator", false));
+
+            AddDesktopIcon("MiniPaint", "PAINT", 145, 130,
+                () => OpenApplication("MiniPaint", true));
+
+            AddDesktopIcon("Tic-Tac-Toe", "GAME", 145, 220,
+                () => OpenApplication("Tic-Tac-Toe", true));
+
+            AddDesktopIcon("Snake", "SNAKE", 145, 310,
+                () => OpenApplication("Snake", true));
+
+            AddDesktopIcon("Minesweeper", "MINE", 255, 310,
+                () => OpenApplication("Minesweeper", true));
+
+            AddDesktopIcon("MiniOS Arcade", "ARCADE", 255, 220,
+                () => OpenApplication("MiniOS Arcade", true));
+
+            AddDesktopIcon("System Information", "INFO", 255, 400,
+                () => OpenApplication("System Information", true));
+
+            SetupTaskbar();
+            SetupStartMenu();
+            SetupClock();
+
+            Resize += (s, e) =>
+            {
+                if (taskbar != null)
+                {
+                    taskbar.Width = ClientSize.Width;
+                    taskbar.Top = ClientSize.Height - taskbar.Height;
+                }
+
+                if (startMenu != null && taskbar != null)
+                {
+                    startMenu.Left = 5;
+                    startMenu.Top = taskbar.Top - startMenu.Height;
+                }
+
+                if (runningAppsPanel != null)
+                {
+                    runningAppsPanel.Width =
+                        Math.Max(100, ClientSize.Width - 225);
+                }
+            };
+        }
+
+        private void ApplyAppearance()
+        {
+          wallpaper?.Invalidate();
+
+          if (activeWindow != null &&
+          windowButtons.ContainsKey(activeWindow))
+          {
+               windowButtons[activeWindow].BackColor =
+               Theme.AccentColor;
+          }
+}
+
+        private void AddDesktopIcon(
+            string name,
+            string symbol,
+            int x,
+            int y,
+            Action action)
+        {
+            Button icon = new Button
+            {
+                Text = symbol + Environment.NewLine + name,
+                Font = new Font("Tahoma", 9),
+                ForeColor = Color.White,
+                BackColor = Color.Transparent,
+                FlatStyle = FlatStyle.Flat,
+                Size = new Size(100, 75),
+                Location = new Point(x, y),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+
+            icon.FlatAppearance.BorderSize = 0;
+            icon.FlatAppearance.MouseOverBackColor =
+                Color.FromArgb(70, 255, 255, 255);
+
+            icon.Click += (s, e) => action();
+
+            Controls.Add(icon);
+            icon.BringToFront();
+        }
+
+        // ==========================================
+        // TASKBAR
+        // ==========================================
+
+        private void SetupTaskbar()
+        {
+            taskbar = new Panel
+            {
+                Name = "MiniOSTaskbar",
+                Height = 45,
+                Dock = DockStyle.Bottom,
+                BackColor = Theme.WindowGrey,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+
+            startButton = new Button
+            {
+                Text = "Start",
+                Font = new Font("Tahoma", 10, FontStyle.Bold),
+                Size = new Size(100, 34),
+                Location = new Point(5, 4),
+                BackColor = Theme.WindowGrey,
+                FlatStyle = FlatStyle.Standard
+            };
+
+            startButton.Click += (s, e) =>
+            {
+                startMenu.Visible = !startMenu.Visible;
+
+                if (startMenu.Visible)
+                    startMenu.BringToFront();
+            };
+
+            runningAppsPanel = new FlowLayoutPanel
+            {
+                Location = new Point(110, 4),
+                Size = new Size(
+                    Math.Max(100, ClientSize.Width - 225), 34),
+                Anchor = AnchorStyles.Top |
+                         AnchorStyles.Left |
+                         AnchorStyles.Right,
+                WrapContents = false,
+                AutoScroll = true
+            };
+
+            clockLabel = new Label
+            {
+                Text = DateTime.Now.ToString("hh:mm tt"),
+                Font = new Font("Tahoma", 9),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Size = new Size(100, 30),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(ClientSize.Width - 110, 7)
+            };
+
+            taskbar.Controls.Add(startButton);
+            taskbar.Controls.Add(runningAppsPanel);
+            taskbar.Controls.Add(clockLabel);
+
+            Controls.Add(taskbar);
+            taskbar.BringToFront();
+        }
+
+        // ==========================================
+        // START MENU
+        // ==========================================
+
+        private void SetupStartMenu()
+        {
+            startMenu = new Panel
+            {
+                Size = new Size(240, 540),
+                BackColor = Theme.WindowGrey,
+                BorderStyle = BorderStyle.FixedSingle,
+                Visible = false
+            };
+
+            startMenu.Location = new Point(
+                5, taskbar.Top - startMenu.Height);
+
+            AddMenuItem("My Computer",
+                () => OpenFileManager());
+
+            AddMenuItem("Notepad",
+                () => OpenNotepad());
+
+            AddMenuItem("Calculator",
+                () => OpenApplication("Calculator", false));
+
+            AddMenuItem("MiniPaint",
+                () => OpenApplication("MiniPaint", true));
+
+            AddMenuItem("Tic-Tac-Toe",
+                () => OpenApplication("Tic-Tac-Toe", true));
+
+            AddMenuItem("Snake",
+                () => OpenApplication("Snake", true));
+
+            AddMenuItem("Minesweeper",
+                () => OpenApplication("Minesweeper", true));
+
+            AddMenuItem("System Information",
+                () => OpenApplication("System Information", true));
+
+            AddMenuItem("Settings",
+                () => OpenApplication("Settings", false));
+
+            AddMenuItem("Recycle Bin",
+                () => OpenApplication("Recycle Bin", false));
+
+            AddMenuItem("Games",
+                () => OpenApplication("MiniOS Arcade", false));
+
+            AddMenuItem("Shut Down",
+                () => Close());
+
+            Controls.Add(startMenu);
+            startMenu.BringToFront();
+        }
+
+        private void AddMenuItem(string title, Action action)
+        {
+            Button item = new Button
+            {
+                Text = "   " + title,
+                Font = Theme.MainFont,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Size = new Size(225, 40),
+                Location = new Point(
+                    5, 5 + startMenu.Controls.Count * 43),
+                BackColor = Theme.WindowGrey,
+                FlatStyle = FlatStyle.Standard
+            };
+
+            item.Click += (s, e) =>
+            {
+                startMenu.Visible = false;
+                action();
+            };
+
+            startMenu.Controls.Add(item);
+        }
+
+        // ==========================================
+        // CLOCK
+        // ==========================================
+
+        private void SetupClock()
+        {
+            clockTimer = new System.Windows.Forms.Timer
+            {
+                Interval = 1000
+            };
+
+            clockTimer.Tick += (s, e) =>
+            {
+                clockLabel.Text =
+                    DateTime.Now.ToString("hh:mm tt");
+            };
+
+            clockTimer.Start();
+        }
+
+        // ==========================================
+        // APPLICATION LAUNCHERS
+        // ==========================================
+
+        private void OpenFileManager()
+        {
+            OpenApplication(
+                "My Computer",
+                false,
+                isFileManager: true
+            );
+        }
+
+        private void OpenNotepad(string? filePath = null)
+        {
+            OpenApplication(
+                "Notepad",
+                true,
+                isNotepad: true,
+                filePath: filePath
+            );
+        }
+
+        private void OpenTextFile(string filePath)
+        {
+            OpenNotepad(filePath);
+        }
+
+        // ==========================================
+        // GENERAL APPLICATION LAUNCHER
+        // ==========================================
+
+        private void OpenApplication(
+            string name,
+            bool pastel,
+            bool isNotepad = false,
+            string? filePath = null,
+            bool isFileManager = false)
+        {
+            int windowWidth = name == "System Information" ? 560 :
+                  name == "Minesweeper" ? 500 :
+                  name == "MiniOS Arcade" ? 500 :
+                  name == "Recycle Bin" ? 600 : 500;
+
+            int windowHeight = name == "System Information" ? 600 :
+                   name == "Minesweeper" ? 500 :
+                   name == "MiniOS Arcade" ? 400 :
+                   name == "Recycle Bin" ? 430 : 350;
+
+            RetroWindow window = new RetroWindow(name, pastel)
+            {
+                Location = new Point(
+                    (ClientSize.Width - windowWidth) / 2,
+                    (ClientSize.Height - windowHeight) / 2),
+                Size = new Size(windowWidth, windowHeight)
+            };
+
+            if (isFileManager)
+            {
+                FileManager manager = new FileManager(OpenTextFile)
+                {
+                    Dock = DockStyle.Fill
+                };
+
+                window.ContentPanel.Controls.Add(manager);
+            }
+            else if (isNotepad)
+            {
+                CreateNotepad(window, filePath);
+            }
+            else if (name == "Calculator")
+            {
+                CreateCalculator(window);
+            }
+            else if (name == "MiniPaint")
+            {
+                CreateMiniPaint(window);
+            }
+            else if (name == "Tic-Tac-Toe")
+            {
+                TicTacToe game = new TicTacToe
+                {
+                    Dock = DockStyle.Fill
+                };
+
+                window.ContentPanel.Controls.Add(game);
+            }
+            else if (name == "Snake")
+            {
+                SnakeGame game = new SnakeGame
+                {
+                    Dock = DockStyle.Fill
+                };
+
+                window.ContentPanel.Controls.Add(game);
+            }
+            else if (name == "Minesweeper")
+            {
+                Minesweeper game = new Minesweeper
+                {
+                    Dock = DockStyle.Fill
+                };
+
+                window.ContentPanel.Controls.Add(game);
+            }
+            else if (name == "System Information")
+            {
+                MiniOS.Applications.SystemInformation info =
+                    new MiniOS.Applications.SystemInformation
+                    {
+                        Dock = DockStyle.Fill
+                    };
+
+                window.ContentPanel.Controls.Add(info);
+            }
+            else if (name == "MiniOS Arcade")
+            {
+                ArcadeLauncher arcade = new ArcadeLauncher(
+                    gameName => OpenApplication(gameName, true))
+                {
+                    Dock = DockStyle.Fill
+                };
+
+                window.ContentPanel.Controls.Add(arcade);
+            }
+            else if (name == "Recycle Bin")
+            {
+               MiniOS.Applications.RecycleBin recycleBin =
+               new MiniOS.Applications.RecycleBin
+            {
+              Dock = DockStyle.Fill
+            };
+
+            window.ContentPanel.Controls.Add(recycleBin);
+            }
+            else
+            {
+                Label placeholder = new Label
+                {
+                    Text = name + Environment.NewLine +
+                           "Welcome to MiniOS!",
+                    Font = Theme.MainFont,
+                    AutoSize = true,
+                    Location = new Point(15, 15)
+                };
+
+                window.ContentPanel.Controls.Add(placeholder);
+            }
+
+            // TASKBAR BUTTON
+
+            Button taskButton = new Button
+            {
+                Text = name,
+                Size = new Size(125, 30),
+                Margin = new Padding(2),
+                Font = new Font("Tahoma", 8),
+                FlatStyle = FlatStyle.Standard,
+                BackColor = Theme.WindowGrey
+            };
+
+            windowButtons.Add(window, taskButton);
+
+            taskButton.Click += (s, e) =>
+            {
+                if (window.IsMinimized)
+                {
+                    window.RestoreWindow();
+                }
+                else if (activeWindow == window)
+                {
+                    window.MinimizeWindow();
+                }
+                else
+                {
+                    window.ActivateWindow();
+                }
+            };
+
+            runningAppsPanel.Controls.Add(taskButton);
+
+            // WINDOW ACTIVATION
+
+            window.WindowActivated += (s, e) =>
+            {
+                activeWindow = window;
+
+                foreach (var entry in windowButtons)
+                {
+                    entry.Value.BackColor = Theme.WindowGrey;
+                }
+
+                taskButton.BackColor = Theme.PastelPink;
+            };
+
+            // MINIMIZE / RESTORE
+
+            window.WindowStateChanged += (s, e) =>
+            {
+                taskButton.Text = window.IsMinimized
+                    ? name + " (min)"
+                    : name;
+
+                if (window.IsMinimized && activeWindow == window)
+                    activeWindow = null;
+            };
+
+            // CLOSE WINDOW
+
+            window.WindowClosed += (s, e) =>
+            {
+                runningAppsPanel.Controls.Remove(taskButton);
+                windowButtons.Remove(window);
+
+                if (activeWindow == window)
+                    activeWindow = null;
+            };
+
+            Controls.Add(window);
+            window.ActivateWindow();
+
+            taskbar.BringToFront();
+
+            if (startMenu.Visible)
+                startMenu.BringToFront();
+        }
+
+        // ==========================================
+        // NOTEPAD
+        // ==========================================
+
+        private void CreateNotepad(
+            RetroWindow window,
+            string? filePath)
+        {
+            string? currentFilePath = filePath;
+            bool isDirty = false;
+            bool isLoading = false;
+
+            Panel toolbar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 42,
+                BackColor = Color.FromArgb(225, 225, 225)
+            };
+
+            TextBox editor = new TextBox
+            {
+                Multiline = true,
+                Dock = DockStyle.Fill,
+                BorderStyle = BorderStyle.None,
+                Font = new Font("Consolas", 11),
+                ScrollBars = ScrollBars.Both,
+                AcceptsTab = true,
+                WordWrap = false,
+                BackColor = Color.White
+            };
+
+            Label statusLabel = new Label
+            {
+                Dock = DockStyle.Bottom,
+                Height = 23,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(8, 0, 0, 0),
+                BackColor = Color.FromArgb(235, 235, 235),
+                Text = "Untitled"
+            };
+
+            void UpdateStatus()
+            {
+                string name = currentFilePath == null
+                    ? "Untitled"
+                    : Path.GetFileName(currentFilePath);
+
+                statusLabel.Text = name + (isDirty ? "  *" : "");
+            }
+
+            bool ConfirmDiscard()
+            {
+                if (!isDirty)
+                    return true;
+
+                DialogResult result = MessageBox.Show(
+                    "You have unsaved changes. Do you want to discard them?",
+                    "Unsaved Changes",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning
+                );
+
+                return result == DialogResult.Yes;
+            }
+
+            bool SaveDocument()
+            {
+                if (currentFilePath == null)
+                    return SaveDocumentAs();
+
+                try
+                {
+                    File.WriteAllText(currentFilePath, editor.Text);
+                    isDirty = false;
+                    UpdateStatus();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "Could not save file: " + ex.Message,
+                        "Save Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+
+                    return false;
+                }
+            }
+
+            bool SaveDocumentAs()
+            {
+                using SaveFileDialog dialog = new SaveFileDialog
+                {
+                    Filter = "Text Files (*.txt)|*.txt|All Files (*.*)|*.*",
+                    DefaultExt = "txt",
+                    AddExtension = true,
+                    FileName = currentFilePath == null
+                        ? "Untitled.txt"
+                        : Path.GetFileName(currentFilePath)
+                };
+
+                if (dialog.ShowDialog() != DialogResult.OK)
+                    return false;
+
+                currentFilePath = dialog.FileName;
+
+                return SaveDocument();
+            }
+
+            void OpenDocument()
+            {
+                if (!ConfirmDiscard())
+                    return;
+
+                using OpenFileDialog dialog = new OpenFileDialog
+                {
+                    Filter = "Text Files (*.txt)|*.txt|All Files (*.*)|*.*"
+                };
+
+                if (dialog.ShowDialog() != DialogResult.OK)
+                    return;
+
+                try
+                {
+                    isLoading = true;
+                    editor.Text = File.ReadAllText(dialog.FileName);
+                    currentFilePath = dialog.FileName;
+                    isDirty = false;
+                    UpdateStatus();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "Could not open file: " + ex.Message,
+                        "Open Error"
+                    );
+                }
+                finally
+                {
+                    isLoading = false;
+                }
+            }
+
+            void NewDocument()
+            {
+                if (!ConfirmDiscard())
+                    return;
+
+                isLoading = true;
+                editor.Clear();
+                currentFilePath = null;
+                isDirty = false;
+                isLoading = false;
+
+                UpdateStatus();
+            }
+
+            void AddToolButton(
+                string text,
+                int x,
+                Action action)
+            {
+                Button button = new Button
+                {
+                    Text = text,
+                    Location = new Point(x, 6),
+                    Size = new Size(75, 29),
+                    Font = new Font("Tahoma", 9)
+                };
+
+                button.Click += (s, e) => action();
+                toolbar.Controls.Add(button);
+            }
+
+            AddToolButton("New", 5, NewDocument);
+            AddToolButton("Open", 85, OpenDocument);
+            AddToolButton("Save", 165, () => SaveDocument());
+            AddToolButton("Save As", 245, () => SaveDocumentAs());
+
+            editor.TextChanged += (s, e) =>
+            {
+                if (!isLoading)
+                {
+                    isDirty = true;
+                    UpdateStatus();
+                }
+            };
+
+            window.ContentPanel.Controls.Add(editor);
+            window.ContentPanel.Controls.Add(statusLabel);
+            window.ContentPanel.Controls.Add(toolbar);
+
+            if (!string.IsNullOrWhiteSpace(filePath))
+            {
+                try
+                {
+                    isLoading = true;
+                    editor.Text = File.ReadAllText(filePath);
+                    currentFilePath = filePath;
+                    isDirty = false;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "Could not open file: " + ex.Message
+                    );
+                }
+                finally
+                {
+                    isLoading = false;
+                }
+            }
+
+            UpdateStatus();
+        }
+
+        // ==========================================
+        // CALCULATOR
+        // ==========================================
+
+        private void CreateCalculator(RetroWindow window)
+        {
+            Panel calculator = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.FromArgb(230, 230, 230),
+                Padding = new Padding(10)
+            };
+
+            TextBox display = new TextBox
+            {
+                Dock = DockStyle.Top,
+                Height = 50,
+                Font = new Font("Consolas", 22, FontStyle.Bold),
+                Text = "0",
+                TextAlign = HorizontalAlignment.Right,
+                ReadOnly = true,
+                BackColor = Color.White
+            };
+
+            TableLayoutPanel buttons = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 4,
+                RowCount = 5,
+                Padding = new Padding(0, 10, 0, 0)
+            };
+
+            for (int i = 0; i < 4; i++)
+            {
+                buttons.ColumnStyles.Add(
+                    new ColumnStyle(SizeType.Percent, 25));
+            }
+
+            for (int i = 0; i < 5; i++)
+            {
+                buttons.RowStyles.Add(
+                    new RowStyle(SizeType.Percent, 20));
+            }
+
+            string[,] keys =
+            {
+                { "7", "8", "9", "/" },
+                { "4", "5", "6", "*" },
+                { "1", "2", "3", "-" },
+                { "0", ".", "=", "+" },
+                { "C", "âŒ«", "Â±", "%" }
+            };
+
+            double firstNumber = 0;
+            string operation = "";
+            bool startNewNumber = true;
+
+            void Calculate()
+            {
+                if (!double.TryParse(
+                    display.Text, out double secondNumber))
+                {
+                    return;
+                }
+
+                double result = 0;
+
+                switch (operation)
+                {
+                    case "+":
+                        result = firstNumber + secondNumber;
+                        break;
+
+                    case "-":
+                        result = firstNumber - secondNumber;
+                        break;
+
+                    case "*":
+                        result = firstNumber * secondNumber;
+                        break;
+
+                    case "/":
+                        if (secondNumber == 0)
+                        {
+                            display.Text = "Cannot divide by zero";
+                            return;
+                        }
+
+                        result = firstNumber / secondNumber;
+                        break;
+                }
+
+                display.Text = result.ToString();
+                firstNumber = result;
+            }
+
+            void HandleKey(string key)
+            {
+                if (key == "C")
+                {
+                    display.Text = "0";
+                    firstNumber = 0;
+                    operation = "";
+                    startNewNumber = true;
+                    return;
+                }
+
+                if (key == "âŒ«")
+                {
+                    if (display.Text.Length > 1)
+                        display.Text =
+                            display.Text.Substring(
+                                0, display.Text.Length - 1);
+                    else
+                        display.Text = "0";
+
+                    return;
+                }
+
+                if (key == "Â±")
+                {
+                    if (double.TryParse(
+                        display.Text, out double value))
+                    {
+                        display.Text = (-value).ToString();
+                    }
+
+                    return;
+                }
+
+                if (key == "%")
+                {
+                    if (double.TryParse(
+                        display.Text, out double value))
+                    {
+                        display.Text = (value / 100).ToString();
+                    }
+
+                    return;
+                }
+
+                if (key == ".")
+                {
+                    if (startNewNumber)
+                    {
+                        display.Text = "0.";
+                        startNewNumber = false;
+                    }
+                    else if (!display.Text.Contains("."))
+                    {
+                        display.Text += ".";
+                    }
+
+                    return;
+                }
+
+                if (char.IsDigit(key[0]))
+                {
+                    if (startNewNumber)
+                    {
+                        display.Text = key;
+                        startNewNumber = false;
+                    }
+                    else if (display.Text.Length < 15)
+                    {
+                        if (display.Text == "0")
+                            display.Text = key;
+                        else
+                            display.Text += key;
+                    }
+
+                    return;
+                }
+
+                if (key == "=")
+                {
+                    if (operation != "")
+                    {
+                        Calculate();
+                        operation = "";
+                        startNewNumber = true;
+                    }
+
+                    return;
+                }
+
+                if (key == "+" || key == "-" ||
+                    key == "*" || key == "/")
+                {
+                    if (!double.TryParse(
+                        display.Text, out double current))
+                    {
+                        return;
+                    }
+
+                    if (operation != "" && !startNewNumber)
+                    {
+                        Calculate();
+
+                        if (display.Text == "Cannot divide by zero")
+                            return;
+                    }
+                    else
+                    {
+                        firstNumber = current;
+                    }
+
+                    operation = key;
+                    startNewNumber = true;
+                }
+            }
+
+            for (int row = 0; row < keys.GetLength(0); row++)
+            {
+                for (int col = 0; col < keys.GetLength(1); col++)
+                {
+                    string key = keys[row, col];
+
+                    Button button = new Button
+                    {
+                        Text = key,
+                        Dock = DockStyle.Fill,
+                        Margin = new Padding(3),
+                        Font = new Font("Tahoma", 13, FontStyle.Bold),
+                        BackColor = "+-*/=".Contains(key)
+                            ? Color.FromArgb(180, 205, 235)
+                            : Color.White
+                    };
+
+                    button.Click += (s, e) => HandleKey(key);
+
+                    buttons.Controls.Add(button, col, row);
+                }
+            }
+
+            calculator.Controls.Add(buttons);
+            calculator.Controls.Add(display);
+
+            window.ContentPanel.Controls.Add(calculator);
+        }
+
+        // ==========================================
+        // MINIPAINT
+        // ==========================================
+
+        private void CreateMiniPaint(RetroWindow window)
+        {
+            Color currentColor = Color.Black;
+            int brushSize = 4;
+            bool isDrawing = false;
+            Point lastPoint = Point.Empty;
+
+            Panel paintApp = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.FromArgb(225, 225, 225)
+            };
+
+            Panel toolbar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 48,
+                BackColor = Color.FromArgb(215, 215, 215)
+            };
+
+            Button colorButton = new Button
+            {
+                Text = "Color",
+                Location = new Point(5, 7),
+                Size = new Size(65, 32),
+                BackColor = Color.White
+            };
+
+            Button eraserButton = new Button
+            {
+                Text = "Eraser",
+                Location = new Point(75, 7),
+                Size = new Size(65, 32)
+            };
+
+            Button clearButton = new Button
+            {
+                Text = "Clear",
+                Location = new Point(145, 7),
+                Size = new Size(65, 32)
+            };
+
+            Button saveButton = new Button
+            {
+                Text = "Save PNG",
+                Location = new Point(215, 7),
+                Size = new Size(85, 32)
+            };
+
+            Label sizeLabel = new Label
+            {
+                Text = "Brush:",
+                Location = new Point(310, 14),
+                AutoSize = true
+            };
+
+            NumericUpDown sizePicker = new NumericUpDown
+            {
+                Minimum = 1,
+                Maximum = 30,
+                Value = 4,
+                Location = new Point(355, 10),
+                Size = new Size(55, 25)
+            };
+
+            Bitmap drawingBitmap = new Bitmap(1000, 700);
+
+            using (Graphics graphics = Graphics.FromImage(drawingBitmap))
+            {
+                graphics.Clear(Color.White);
+            }
+
+            Panel canvasArea = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                BackColor = Color.FromArgb(190, 190, 190)
+            };
+
+            PictureBox canvas = new PictureBox
+            {
+                Size = new Size(1000, 700),
+                BackColor = Color.White,
+                Image = drawingBitmap,
+                SizeMode = PictureBoxSizeMode.Normal,
+                Cursor = Cursors.Cross,
+                Location = new Point(0, 0)
+            };
+
+            canvasArea.Controls.Add(canvas);
+
+            colorButton.Click += (s, e) =>
+            {
+                using ColorDialog dialog = new ColorDialog();
+
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    currentColor = dialog.Color;
+                    colorButton.BackColor = currentColor;
+                }
+            };
+
+            eraserButton.Click += (s, e) =>
+            {
+                currentColor = Color.White;
+                colorButton.BackColor = Color.White;
+            };
+
+            clearButton.Click += (s, e) =>
+            {
+                DialogResult result = MessageBox.Show(
+                    "Clear the entire canvas?",
+                    "MiniPaint",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question
+                );
+
+                if (result == DialogResult.Yes)
+                {
+                    using Graphics graphics =
+                        Graphics.FromImage(drawingBitmap);
+
+                    graphics.Clear(Color.White);
+                    canvas.Invalidate();
+                }
+            };
+
+            sizePicker.ValueChanged += (s, e) =>
+            {
+                brushSize = (int)sizePicker.Value;
+            };
+
+            canvas.MouseDown += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    isDrawing = true;
+                    lastPoint = e.Location;
+
+                    using Graphics graphics =
+                        Graphics.FromImage(drawingBitmap);
+
+                    using SolidBrush brush = new SolidBrush(currentColor);
+
+                    graphics.FillEllipse(
+                        brush,
+                        e.X - brushSize / 2,
+                        e.Y - brushSize / 2,
+                        brushSize,
+                        brushSize
+                    );
+
+                    canvas.Invalidate();
+                }
+            };
+
+            canvas.MouseMove += (s, e) =>
+            {
+                if (!isDrawing)
+                    return;
+
+                using Graphics graphics =
+                    Graphics.FromImage(drawingBitmap);
+
+                using Pen pen = new Pen(currentColor, brushSize)
+                {
+                    StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                    EndCap = System.Drawing.Drawing2D.LineCap.Round
+                };
+
+                graphics.DrawLine(pen, lastPoint, e.Location);
+
+                lastPoint = e.Location;
+                canvas.Invalidate();
+            };
+
+            canvas.MouseUp += (s, e) =>
+            {
+                isDrawing = false;
+            };
+
+            canvas.MouseLeave += (s, e) =>
+            {
+                isDrawing = false;
+            };
+
+            saveButton.Click += (s, e) =>
+            {
+                using SaveFileDialog dialog = new SaveFileDialog
+                {
+                    Filter = "PNG Image (*.png)|*.png",
+                    DefaultExt = "png",
+                    AddExtension = true,
+                    FileName = "MyDrawing.png"
+                };
+
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    try
+                    {
+                        drawingBitmap.Save(
+                            dialog.FileName,
+                            System.Drawing.Imaging.ImageFormat.Png
+                        );
+
+                        MessageBox.Show(
+                            "Your drawing was saved successfully!",
+                            "MiniPaint"
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(
+                            "Could not save drawing: " + ex.Message
+                        );
+                    }
+                }
+            };
+
+            toolbar.Controls.Add(colorButton);
+            toolbar.Controls.Add(eraserButton);
+            toolbar.Controls.Add(clearButton);
+            toolbar.Controls.Add(saveButton);
+            toolbar.Controls.Add(sizeLabel);
+            toolbar.Controls.Add(sizePicker);
+
+            paintApp.Controls.Add(canvasArea);
+            paintApp.Controls.Add(toolbar);
+
+            window.ContentPanel.Controls.Add(paintApp);
+
+            window.WindowClosed += (s, e) =>
+            {
+                canvas.Image = null;
+                drawingBitmap.Dispose();
+            };
+        }
+
+        // ==========================================
+        // CLEANUP
+        // ==========================================
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            clockTimer?.Stop();
+            clockTimer?.Dispose();
+
+            base.OnFormClosed(e);
+        }
+    }
+}
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Form1.Designer.cs ==========
+
+namespace MiniOS;
+
+partial class Form1
+{
+    /// <summary>
+    ///  Required designer variable.
+    /// </summary>
+    private System.ComponentModel.IContainer components = null;
+
+    /// <summary>
+    ///  Clean up any resources being used.
+    /// </summary>
+    /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && (components != null))
+        {
+            components.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    #region Windows Form Designer generated code
+
+    /// <summary>
+    ///  Required method for Designer support - do not modify
+    ///  the contents of this method with the code editor.
+    /// </summary>
+    private void InitializeComponent()
+    {
+        components = new System.ComponentModel.Container();
+        AutoScaleMode = AutoScaleMode.Font;
+        ClientSize = new Size(800, 450);
+        Text = "Form1";
+    }
+
+    #endregion
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\MiniOS.csproj ==========
+
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\MiniOS.csproj.user ==========
+
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <ItemGroup>
+        <Compile Update="Form1.cs">
+            <SubType>Form</SubType>
+        </Compile>
+    </ItemGroup>
+</Project>
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Program.cs ==========
+
+namespace MiniOS;
+
+static class Program
+{
+    /// <summary>
+    ///  The main entry point for the application.
+    /// </summary>
+    [STAThread]
+    static void Main()
+    {
+        // To customize application configuration such as set high DPI settings or default font,
+        // see https://aka.ms/applicationconfiguration.
+        ApplicationConfiguration.Initialize();
+        Application.Run(new Form1());
+    }    
+}
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Applications\ArcadeLauncher.cs ==========
+
+
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace MiniOS.Applications
+{
+    public class ArcadeLauncher : UserControl
+    {
+        private readonly Action<string> launchGame;
+
+        public ArcadeLauncher(Action<string> launchGame)
+        {
+            this.launchGame = launchGame;
+
+            BackColor = Color.FromArgb(255, 245, 250);
+            Dock = DockStyle.Fill;
+
+            BuildInterface();
+        }
+
+        private void BuildInterface()
+        {
+            Label title = new Label
+            {
+                Text = "MINIOS ARCADE",
+                Font = new Font("Tahoma", 18, FontStyle.Bold),
+                ForeColor = Color.FromArgb(150, 75, 110),
+                AutoSize = true,
+                Location = new Point(25, 20)
+            };
+
+            Label subtitle = new Label
+            {
+                Text = "Pick a game and have some fun!",
+                Font = new Font("Tahoma", 9),
+                ForeColor = Color.DimGray,
+                AutoSize = true,
+                Location = new Point(28, 58)
+            };
+
+            Controls.Add(title);
+            Controls.Add(subtitle);
+
+            AddGameButton(
+                "TIC-TAC-TOE",
+                "A classic two-player game",
+                95,
+                110
+            );
+
+            AddGameButton(
+                "SNAKE",
+                "Eat, grow and avoid yourself!",
+                95,
+                180
+            );
+
+            AddGameButton(
+                "MINESWEEPER",
+                "Find the safe tiles",
+                95,
+                250
+            );
+
+            Label footer = new Label
+            {
+                Text = "MINIOS GAME COLLECTION  â€¢  HAVE FUN!",
+                Font = new Font("Consolas", 8),
+                ForeColor = Color.FromArgb(170, 110, 140),
+                AutoSize = true,
+                Location = new Point(75, 325)
+            };
+
+            Controls.Add(footer);
+        }
+
+        private void AddGameButton(
+            string gameName,
+            string description,
+            int x,
+            int y)
+        {
+            Button gameButton = new Button
+            {
+                Text = gameName + Environment.NewLine +
+                       description,
+                Location = new Point(x, y),
+                Size = new Size(290, 58),
+                Font = new Font("Tahoma", 9, FontStyle.Bold),
+                ForeColor = Color.FromArgb(105, 65, 90),
+                BackColor = Color.FromArgb(255, 220, 235),
+                FlatStyle = FlatStyle.Flat,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand
+            };
+
+            gameButton.FlatAppearance.BorderColor =
+                Color.FromArgb(220, 160, 190);
+
+            gameButton.FlatAppearance.BorderSize = 1;
+
+            gameButton.Click += (sender, e) =>
+            {
+                launchGame(gameName == "TIC-TAC-TOE"
+                    ? "Tic-Tac-Toe"
+                    : gameName == "SNAKE"
+                        ? "Snake"
+                        : "Minesweeper");
+            };
+
+            Controls.Add(gameButton);
+        }
+    }
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Applications\FileManager.cs ==========
+
+
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace MiniOS.Applications
+{
+    public class FileManager : UserControl
+    {
+        private readonly string rootPath;
+        private readonly string recycleBinPath;
+        private readonly Action<string> openTextFile;
+
+        private string currentPath;
+        private ListView fileList;
+        private Label pathLabel;
+
+        public FileManager(Action<string> openTextFile)
+        {
+            this.openTextFile = openTextFile;
+
+            rootPath = Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "MiniOS", "Files");
+
+            recycleBinPath = Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "MiniOS", "RecycleBin");
+
+            Directory.CreateDirectory(rootPath);
+            Directory.CreateDirectory(recycleBinPath);
+
+            currentPath = rootPath;
+
+            BuildInterface();
+            RefreshFiles();
+        }
+
+        private void BuildInterface()
+        {
+            Dock = DockStyle.Fill;
+            BackColor = Color.White;
+
+            Panel toolbar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 42,
+                BackColor = Color.FromArgb(225, 225, 225)
+            };
+
+            AddButton(toolbar, "Back", 5, GoBack);
+            AddButton(toolbar, "New Folder", 75, CreateFolder);
+            AddButton(toolbar, "New File", 165, CreateFile);
+            AddButton(toolbar, "Rename", 245, RenameItem);
+            AddButton(toolbar, "Delete", 325, DeleteItem);
+            AddButton(toolbar, "Open", 405, OpenSelected);
+
+            pathLabel = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 28,
+                Padding = new Padding(8, 6, 0, 0),
+                BackColor = Color.WhiteSmoke
+            };
+
+            fileList = new ListView
+            {
+                Dock = DockStyle.Fill,
+                View = View.Details,
+                FullRowSelect = true,
+                GridLines = true,
+                MultiSelect = false,
+                HideSelection = false
+            };
+
+            fileList.Columns.Add("Name", 260);
+            fileList.Columns.Add("Type", 120);
+            fileList.Columns.Add("Date Modified", 160);
+
+            fileList.DoubleClick += (s, e) => OpenSelected();
+
+            Controls.Add(fileList);
+            Controls.Add(pathLabel);
+            Controls.Add(toolbar);
+        }
+
+        private void AddButton(
+            Panel parent, string text, int x, Action action)
+        {
+            Button button = new Button
+            {
+                Text = text,
+                Location = new Point(x, 7),
+                Size = new Size(82, 27)
+            };
+
+            button.Click += (s, e) => action();
+            parent.Controls.Add(button);
+        }
+
+        private void RefreshFiles()
+        {
+            fileList.Items.Clear();
+            pathLabel.Text = "Location: " + currentPath;
+
+            try
+            {
+                foreach (string directory in Directory.GetDirectories(currentPath))
+                {
+                    DirectoryInfo info = new DirectoryInfo(directory);
+
+                    ListViewItem item = new ListViewItem(info.Name);
+                    item.SubItems.Add("File Folder");
+                    item.SubItems.Add(info.LastWriteTime.ToString());
+
+                    item.Tag = directory;
+                    fileList.Items.Add(item);
+                }
+
+                foreach (string file in Directory.GetFiles(currentPath))
+                {
+                    FileInfo info = new FileInfo(file);
+
+                    ListViewItem item = new ListViewItem(info.Name);
+                    item.SubItems.Add(info.Extension + " File");
+                    item.SubItems.Add(info.LastWriteTime.ToString());
+
+                    item.Tag = file;
+                    fileList.Items.Add(item);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not load folder: " + ex.Message);
+            }
+        }
+
+        private void GoBack()
+        {
+            if (currentPath == rootPath)
+                return;
+
+            DirectoryInfo parent = Directory.GetParent(currentPath);
+
+            if (parent != null &&
+                parent.FullName.StartsWith(
+                    rootPath, StringComparison.OrdinalIgnoreCase))
+            {
+                currentPath = parent.FullName;
+                RefreshFiles();
+            }
+        }
+
+        private void CreateFolder()
+        {
+            string name = AskForName("Create Folder", "Folder name:");
+
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+
+            if (!IsValidName(name))
+                return;
+
+            string newPath = Path.Combine(currentPath, name);
+
+            if (Directory.Exists(newPath) || File.Exists(newPath))
+            {
+                MessageBox.Show("An item with that name already exists.");
+                return;
+            }
+
+            Directory.CreateDirectory(newPath);
+            RefreshFiles();
+        }
+
+        private void CreateFile()
+        {
+            string name = AskForName(
+                "Create Text File", "File name:");
+
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+
+            if (!IsValidName(name))
+                return;
+
+            if (!name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+                name += ".txt";
+
+            string newPath = Path.Combine(currentPath, name);
+
+            if (File.Exists(newPath) || Directory.Exists(newPath))
+            {
+                MessageBox.Show("An item with that name already exists.");
+                return;
+            }
+
+            File.WriteAllText(newPath, "");
+            RefreshFiles();
+        }
+
+        private void RenameItem()
+        {
+            if (fileList.SelectedItems.Count == 0)
+                return;
+
+            string oldPath = fileList.SelectedItems[0].Tag.ToString();
+            bool isDirectory = Directory.Exists(oldPath);
+
+            string oldName = Path.GetFileName(oldPath);
+
+            string newName = AskForName(
+                "Rename", "Enter the new name:", oldName);
+
+            if (string.IsNullOrWhiteSpace(newName) ||
+                !IsValidName(newName))
+                return;
+
+            string newPath = Path.Combine(currentPath, newName);
+
+            if (File.Exists(newPath) || Directory.Exists(newPath))
+            {
+                MessageBox.Show("An item with that name already exists.");
+                return;
+            }
+
+            if (isDirectory)
+                Directory.Move(oldPath, newPath);
+            else
+                File.Move(oldPath, newPath);
+
+            RefreshFiles();
+        }
+
+        private void DeleteItem()
+        {
+            if (fileList.SelectedItems.Count == 0)
+                return;
+
+            string selectedPath = fileList.SelectedItems[0].Tag.ToString();
+
+            DialogResult answer = MessageBox.Show(
+                "Move this item to the Recycle Bin?",
+                "Confirm Delete",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+
+            if (answer != DialogResult.Yes)
+                return;
+
+            try
+            {
+                string name = Path.GetFileName(selectedPath);
+                string destination = Path.Combine(
+                    recycleBinPath,
+                    DateTime.Now.Ticks + "_" + name);
+
+                if (Directory.Exists(selectedPath))
+                    Directory.Move(selectedPath, destination);
+                else
+                    File.Move(selectedPath, destination);
+
+                RefreshFiles();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not delete item: " + ex.Message);
+            }
+        }
+
+        private void OpenSelected()
+        {
+            if (fileList.SelectedItems.Count == 0)
+                return;
+
+            string selectedPath = fileList.SelectedItems[0].Tag.ToString();
+
+            if (Directory.Exists(selectedPath))
+            {
+                currentPath = selectedPath;
+                RefreshFiles();
+                return;
+            }
+
+            if (File.Exists(selectedPath) &&
+                Path.GetExtension(selectedPath).Equals(
+                    ".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                openTextFile?.Invoke(selectedPath);
+            }
+            else
+            {
+                MessageBox.Show("MiniOS cannot open this file type yet.");
+            }
+        }
+
+        private bool IsValidName(string name)
+        {
+            if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                name == "." || name == "..")
+            {
+                MessageBox.Show("Please enter a valid name.");
+                return false;
+            }
+
+            return true;
+        }
+
+        private string AskForName(
+            string title, string message, string defaultValue = "")
+        {
+            using Form prompt = new Form
+            {
+                Text = title,
+                Size = new Size(350, 155),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false
+            };
+
+            Label label = new Label
+            {
+                Text = message,
+                Location = new Point(12, 12),
+                AutoSize = true
+            };
+
+            TextBox input = new TextBox
+            {
+                Text = defaultValue,
+                Location = new Point(12, 38),
+                Width = 310
+            };
+
+            Button ok = new Button
+            {
+                Text = "OK",
+                DialogResult = DialogResult.OK,
+                Location = new Point(160, 75)
+            };
+
+            Button cancel = new Button
+            {
+                Text = "Cancel",
+                DialogResult = DialogResult.Cancel,
+                Location = new Point(245, 75)
+            };
+
+            prompt.Controls.AddRange(
+                new Control[] { label, input, ok, cancel });
+
+            prompt.AcceptButton = ok;
+            prompt.CancelButton = cancel;
+
+            return prompt.ShowDialog(this) == DialogResult.OK
+                ? input.Text.Trim()
+                : null;
+        }
+    }
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Applications\RecycleBin.cs ==========
+
+
+using System;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+
+namespace MiniOS.Applications
+{
+    public class RecycleBin : UserControl
+    {
+        private readonly string filesPath;
+        private readonly string recyclePath;
+
+        private ListView fileList = null!;
+        private Label statusLabel = null!;
+
+        public RecycleBin()
+        {
+            string basePath = Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "MiniOS"
+            );
+
+            filesPath = Path.Combine(basePath, "Files");
+            recyclePath = Path.Combine(basePath, "RecycleBin");
+
+            Directory.CreateDirectory(filesPath);
+            Directory.CreateDirectory(recyclePath);
+
+            BuildInterface();
+            LoadDeletedItems();
+        }
+
+        private void BuildInterface()
+        {
+            BackColor = Color.FromArgb(245, 240, 250);
+            Dock = DockStyle.Fill;
+
+            Label title = new Label
+            {
+                Text = "RECYCLE BIN",
+                Font = new Font("Tahoma", 17, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 75, 135),
+                Location = new Point(15, 12),
+                AutoSize = true
+            };
+
+            Label subtitle = new Label
+            {
+                Text = "Restore deleted items or permanently remove them.",
+                Font = new Font("Tahoma", 9),
+                ForeColor = Color.DimGray,
+                Location = new Point(18, 45),
+                AutoSize = true
+            };
+
+            fileList = new ListView
+            {
+                Location = new Point(15, 78),
+                Size = new Size(455, 185),
+                View = View.Details,
+                FullRowSelect = true,
+                GridLines = true,
+                MultiSelect = false,
+                HideSelection = false,
+                Font = new Font("Tahoma", 9),
+                Anchor = AnchorStyles.Top |
+                         AnchorStyles.Bottom |
+                         AnchorStyles.Left |
+                         AnchorStyles.Right
+            };
+
+            fileList.Columns.Add("Name", 190);
+            fileList.Columns.Add("Type", 90);
+            fileList.Columns.Add("Date Modified", 150);
+
+            fileList.DoubleClick += (s, e) => RestoreSelectedItem();
+
+            Button restoreButton = CreateButton(
+                "Restore",
+                15,
+                275,
+                Color.FromArgb(205, 230, 215)
+            );
+
+            Button deleteButton = CreateButton(
+                "Delete Permanently",
+                115,
+                275,
+                Color.FromArgb(245, 205, 210)
+            );
+
+            Button emptyButton = CreateButton(
+                "Empty Bin",
+                270,
+                275,
+                Color.FromArgb(230, 215, 245)
+            );
+
+            Button refreshButton = CreateButton(
+                "Refresh",
+                370,
+                275,
+                Color.FromArgb(215, 225, 245)
+            );
+
+            restoreButton.Click += (s, e) => RestoreSelectedItem();
+            deleteButton.Click += (s, e) => DeleteSelectedItem();
+            emptyButton.Click += (s, e) => EmptyRecycleBin();
+            refreshButton.Click += (s, e) => LoadDeletedItems();
+
+            statusLabel = new Label
+            {
+                Text = "0 items",
+                Font = new Font("Tahoma", 8),
+                ForeColor = Color.DimGray,
+                Location = new Point(18, 315),
+                AutoSize = true
+            };
+
+            Controls.Add(title);
+            Controls.Add(subtitle);
+            Controls.Add(fileList);
+            Controls.Add(restoreButton);
+            Controls.Add(deleteButton);
+            Controls.Add(emptyButton);
+            Controls.Add(refreshButton);
+            Controls.Add(statusLabel);
+        }
+
+        private Button CreateButton(
+            string text,
+            int x,
+            int y,
+            Color color)
+        {
+            return new Button
+            {
+                Text = text,
+                Location = new Point(x, y),
+                Size = new Size(
+                    text == "Delete Permanently" ? 150 : 95,
+                    32
+                ),
+                BackColor = color,
+                Font = new Font("Tahoma", 8, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+        }
+
+        // ==========================================
+        // LOAD DELETED ITEMS
+        // ==========================================
+
+        private void LoadDeletedItems()
+        {
+            fileList.Items.Clear();
+
+            try
+            {
+                Directory.CreateDirectory(recyclePath);
+
+                foreach (string file in Directory.GetFiles(recyclePath))
+                {
+                    FileInfo info = new FileInfo(file);
+
+                    ListViewItem item = new ListViewItem(info.Name);
+
+                    item.SubItems.Add("File");
+                    item.SubItems.Add(
+                        info.LastWriteTime.ToString("dd/MM/yyyy")
+                    );
+
+                    item.Tag = file;
+
+                    fileList.Items.Add(item);
+                }
+
+                foreach (string folder in Directory.GetDirectories(recyclePath))
+                {
+                    DirectoryInfo info = new DirectoryInfo(folder);
+
+                    ListViewItem item = new ListViewItem(info.Name);
+
+                    item.SubItems.Add("Folder");
+                    item.SubItems.Add(
+                        info.LastWriteTime.ToString("dd/MM/yyyy")
+                    );
+
+                    item.Tag = folder;
+
+                    fileList.Items.Add(item);
+                }
+
+                statusLabel.Text =
+                    fileList.Items.Count + " item(s) in Recycle Bin";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Could not load Recycle Bin: " + ex.Message,
+                    "Recycle Bin Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
+        }
+
+        // ==========================================
+        // RESTORE SELECTED ITEM
+        // ==========================================
+
+        private void RestoreSelectedItem()
+        {
+            if (fileList.SelectedItems.Count == 0)
+            {
+                MessageBox.Show("Select an item to restore.");
+                return;
+            }
+
+            string sourcePath =
+                fileList.SelectedItems[0].Tag?.ToString() ?? "";
+
+            if (string.IsNullOrWhiteSpace(sourcePath) ||
+                (!File.Exists(sourcePath) &&
+                 !Directory.Exists(sourcePath)))
+            {
+                MessageBox.Show("The selected item could not be found.");
+                LoadDeletedItems();
+                return;
+            }
+
+            try
+            {
+                string originalName = Path.GetFileName(sourcePath);
+                string destinationPath = Path.Combine(
+                    filesPath,
+                    originalName
+                );
+
+                destinationPath = GetAvailablePath(destinationPath);
+
+                if (File.Exists(sourcePath))
+                {
+                    File.Move(sourcePath, destinationPath);
+                }
+                else if (Directory.Exists(sourcePath))
+                {
+                    Directory.Move(sourcePath, destinationPath);
+                }
+
+                MessageBox.Show(
+                    "Item restored successfully!",
+                    "Recycle Bin",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information
+                );
+
+                LoadDeletedItems();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Could not restore item: " + ex.Message,
+                    "Restore Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
+        }
+
+        // ==========================================
+        // DELETE SELECTED ITEM
+        // ==========================================
+
+        private void DeleteSelectedItem()
+        {
+            if (fileList.SelectedItems.Count == 0)
+            {
+                MessageBox.Show("Select an item first.");
+                return;
+            }
+
+            DialogResult result = MessageBox.Show(
+                "Permanently delete the selected item?",
+                "Confirm Permanent Deletion",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning
+            );
+
+            if (result != DialogResult.Yes)
+                return;
+
+            string path =
+                fileList.SelectedItems[0].Tag?.ToString() ?? "";
+
+            try
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+                else if (Directory.Exists(path))
+                    Directory.Delete(path, true);
+
+                LoadDeletedItems();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Could not delete item: " + ex.Message,
+                    "Delete Error"
+                );
+            }
+        }
+
+        // ==========================================
+        // EMPTY RECYCLE BIN
+        // ==========================================
+
+        private void EmptyRecycleBin()
+        {
+            if (fileList.Items.Count == 0)
+            {
+                MessageBox.Show("The Recycle Bin is already empty.");
+                return;
+            }
+
+            DialogResult result = MessageBox.Show(
+                "Are you sure you want to permanently delete ALL items?",
+                "Empty Recycle Bin",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning
+            );
+
+            if (result != DialogResult.Yes)
+                return;
+
+            try
+            {
+                foreach (string file in Directory.GetFiles(recyclePath))
+                {
+                    File.Delete(file);
+                }
+
+                foreach (string folder in Directory.GetDirectories(recyclePath))
+                {
+                    Directory.Delete(folder, true);
+                }
+
+                LoadDeletedItems();
+
+                MessageBox.Show(
+                    "Recycle Bin emptied successfully!",
+                    "Recycle Bin"
+                );
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Could not empty Recycle Bin: " + ex.Message,
+                    "Error"
+                );
+
+                LoadDeletedItems();
+            }
+        }
+
+        // ==========================================
+        // HANDLE DUPLICATE NAMES
+        // ==========================================
+
+        private string GetAvailablePath(string path)
+        {
+            if (!File.Exists(path) && !Directory.Exists(path))
+                return path;
+
+            string directory = Path.GetDirectoryName(path) ?? filesPath;
+            string name = Path.GetFileNameWithoutExtension(path);
+            string extension = Path.GetExtension(path);
+
+            int counter = 1;
+
+            string newPath;
+
+            do
+            {
+                newPath = Path.Combine(
+                    directory,
+                    name + " (" + counter + ")" + extension
+                );
+
+                counter++;
+            }
+            while (File.Exists(newPath) || Directory.Exists(newPath));
+
+            return newPath;
+        }
+    }
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Applications\Settings.cs ==========
+
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using MiniOS.Styles;
+
+namespace MiniOS.Applications
+{
+    public class Settings : UserControl
+    {
+        private ComboBox wallpaperPicker = null!;
+        private Button accentPreview = null!;
+        private Action applyAppearance;
+
+        public Settings(Action onAppearanceChanged)
+        {
+            applyAppearance = onAppearanceChanged;
+
+            BackColor = Color.FromArgb(238, 238, 238);
+            Padding = new Padding(15);
+
+            Label heading = new Label
+            {
+                Text = "DESKTOP APPEARANCE",
+                Font = new Font("Tahoma", 15, FontStyle.Bold),
+                ForeColor = Color.FromArgb(50, 50, 80),
+                Location = new Point(15, 15),
+                AutoSize = true
+            };
+
+            Label subtitle = new Label
+            {
+                Text = "Make your MiniOS desktop feel like yours.",
+                Font = new Font("Tahoma", 9),
+                ForeColor = Color.DimGray,
+                Location = new Point(17, 48),
+                AutoSize = true
+            };
+
+            // Wallpaper section
+            Label wallpaperLabel = new Label
+            {
+                Text = "WALLPAPER",
+                Font = new Font("Tahoma", 10, FontStyle.Bold),
+                Location = new Point(17, 95),
+                AutoSize = true
+            };
+
+            wallpaperPicker = new ComboBox
+            {
+                Location = new Point(17, 122),
+                Size = new Size(260, 30),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Tahoma", 10)
+            };
+
+            wallpaperPicker.Items.AddRange(new object[]
+            {
+                "Retro Landscape",
+                "Soft Pink",
+                "Lavender Dream",
+                "Mint Desktop",
+                "Classic Teal"
+            });
+
+            wallpaperPicker.SelectedItem = Theme.WallpaperStyle;
+
+            // Accent section
+            Label accentLabel = new Label
+            {
+                Text = "ACCENT COLOUR",
+                Font = new Font("Tahoma", 10, FontStyle.Bold),
+                Location = new Point(17, 180),
+                AutoSize = true
+            };
+
+            accentPreview = new Button
+            {
+                Text = "Choose custom colour",
+                Location = new Point(17, 207),
+                Size = new Size(190, 38),
+                BackColor = Theme.AccentColor,
+                Font = new Font("Tahoma", 9)
+            };
+
+            accentPreview.Click += (s, e) =>
+            {
+                using ColorDialog dialog = new ColorDialog
+                {
+                    Color = Theme.AccentColor,
+                    FullOpen = true
+                };
+
+                if (dialog.ShowDialog() == DialogResult.OK)
+                {
+                    Theme.AccentColor = dialog.Color;
+                    accentPreview.BackColor = dialog.Color;
+                    applyAppearance();
+                }
+            };
+
+            // Preset colours
+            Label presetsLabel = new Label
+            {
+                Text = "Or choose a preset:",
+                Font = new Font("Tahoma", 9),
+                Location = new Point(17, 255),
+                AutoSize = true
+            };
+
+            Color[] presets =
+            {
+                Theme.PastelPink,
+                Theme.Lavender,
+                Theme.Mint,
+                Theme.WindowsBlue,
+                Color.FromArgb(255, 190, 120),
+                Color.FromArgb(180, 210, 255)
+            };
+
+            int x = 17;
+
+            foreach (Color color in presets)
+            {
+                Button swatch = new Button
+                {
+                    Size = new Size(38, 32),
+                    Location = new Point(x, 280),
+                    BackColor = color,
+                    FlatStyle = FlatStyle.Flat
+                };
+
+                swatch.FlatAppearance.BorderColor = Color.Gray;
+
+                swatch.Click += (s, e) =>
+                {
+                    Theme.AccentColor = color;
+                    accentPreview.BackColor = color;
+                    applyAppearance();
+                };
+
+                Controls.Add(swatch);
+                x += 45;
+            }
+
+            // Apply wallpaper button
+            Button applyButton = new Button
+            {
+                Text = "Apply Wallpaper",
+                Location = new Point(17, 335),
+                Size = new Size(145, 36),
+                Font = new Font("Tahoma", 9, FontStyle.Bold),
+                BackColor = Color.White
+            };
+
+            applyButton.Click += (s, e) =>
+            {
+                if (wallpaperPicker.SelectedItem != null)
+                {
+                    Theme.WallpaperStyle =
+                        wallpaperPicker.SelectedItem.ToString()!;
+
+                    applyAppearance();
+                }
+            };
+
+            // Restore defaults
+            Button restoreButton = new Button
+            {
+                Text = "Restore Defaults",
+                Location = new Point(172, 335),
+                Size = new Size(145, 36),
+                Font = new Font("Tahoma", 9),
+                BackColor = Color.White
+            };
+
+            restoreButton.Click += (s, e) =>
+            {
+                Theme.RestoreDefaults();
+
+                wallpaperPicker.SelectedItem =
+                    Theme.WallpaperStyle;
+
+                accentPreview.BackColor =
+                    Theme.AccentColor;
+
+                applyAppearance();
+
+                MessageBox.Show(
+                    "MiniOS appearance has been restored!",
+                    "Settings",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information
+                );
+            };
+
+            Controls.Add(heading);
+            Controls.Add(subtitle);
+            Controls.Add(wallpaperLabel);
+            Controls.Add(wallpaperPicker);
+            Controls.Add(accentLabel);
+            Controls.Add(accentPreview);
+            Controls.Add(presetsLabel);
+            Controls.Add(applyButton);
+            Controls.Add(restoreButton);
+        }
+    }
+}
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Applications\SystemInformation.cs ==========
+
+
+using System;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+
+namespace MiniOS.Applications
+{
+    public class SystemInformation : UserControl
+    {
+        private readonly Color background =
+            Color.FromArgb(245, 239, 247);
+
+        private readonly Color heading =
+            Color.FromArgb(85, 65, 110);
+
+        public SystemInformation()
+        {
+            Dock = DockStyle.Fill;
+            BackColor = background;
+            AutoScroll = true;
+
+            BuildInterface();
+        }
+
+        private void BuildInterface()
+        {
+            Label title = new Label
+            {
+                Text = "SYSTEM INFORMATION",
+                Font = new Font("Tahoma", 16, FontStyle.Bold),
+                ForeColor = heading,
+                AutoSize = true,
+                Location = new Point(22, 18)
+            };
+
+            Label subtitle = new Label
+            {
+                Text = "A little look inside your MiniOS computer.",
+                Font = new Font("Tahoma", 9),
+                ForeColor = Color.Gray,
+                AutoSize = true,
+                Location = new Point(24, 49)
+            };
+
+            Controls.Add(title);
+            Controls.Add(subtitle);
+
+            int y = 90;
+
+            AddSection("OPERATING SYSTEM", ref y);
+            AddInfo("System Name", "MiniOS", ref y);
+            AddInfo("Version", "1.0.0", ref y);
+            AddInfo("Platform", Environment.OSVersion.Platform.ToString(), ref y);
+            AddInfo("OS Version", Environment.OSVersion.VersionString, ref y);
+
+            AddSection("PROCESSOR", ref y);
+            AddInfo("Architecture",
+                Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit",
+                ref y);
+            AddInfo("Logical Processors",
+                Environment.ProcessorCount.ToString(),
+                ref y);
+
+            AddSection("RUNTIME", ref y);
+            AddInfo(".NET Version", Environment.Version.ToString(), ref y);
+            AddInfo("Application Architecture",
+                Environment.Is64BitProcess ? "64-bit" : "32-bit",
+                ref y);
+            AddInfo("Application Memory",
+                $"{Environment.WorkingSet / (1024 * 1024)} MB",
+                ref y);
+
+            AddSection("STORAGE", ref y);
+
+            foreach (DriveInfo drive in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (drive.IsReady)
+                    {
+                        long total = drive.TotalSize / (1024 * 1024 * 1024);
+                        long free = drive.AvailableFreeSpace / (1024 * 1024 * 1024);
+
+                        AddInfo(
+                            drive.Name,
+                            $"{free} GB free / {total} GB total",
+                            ref y
+                        );
+                    }
+                }
+                catch
+                {
+                    // Ignore drives that cannot be accessed.
+                }
+            }
+
+            AddSection("ABOUT MINIOS", ref y);
+            AddInfo("Developer", "MiniOS Project Team", ref y);
+            AddInfo("Project", "C# Windows Forms", ref y);
+            AddInfo("Edition", "Retro Desktop Edition", ref y);
+
+            Label footer = new Label
+            {
+                Text = "MINIOS â€¢ MADE WITH CARE",
+                Font = new Font("Consolas", 8),
+                ForeColor = Color.Gray,
+                AutoSize = true,
+                Location = new Point(24, y + 15)
+            };
+
+            Controls.Add(footer);
+        }
+
+        private void AddSection(string text, ref int y)
+        {
+            Label section = new Label
+            {
+                Text = text,
+                Font = new Font("Tahoma", 9, FontStyle.Bold),
+                ForeColor = Color.FromArgb(190, 100, 145),
+                AutoSize = true,
+                Location = new Point(24, y)
+            };
+
+            Controls.Add(section);
+            y += 27;
+        }
+
+        private void AddInfo(string label, string value, ref int y)
+        {
+            Panel row = new Panel
+            {
+                Location = new Point(22, y),
+                Size = new Size(425, 27),
+                BackColor = Color.White,
+                Anchor = AnchorStyles.Top |
+                         AnchorStyles.Left |
+                         AnchorStyles.Right
+            };
+
+            Label nameLabel = new Label
+            {
+                Text = label,
+                Font = new Font("Tahoma", 8, FontStyle.Bold),
+                ForeColor = Color.FromArgb(90, 80, 100),
+                Location = new Point(9, 6),
+                AutoSize = true
+            };
+
+            Label valueLabel = new Label
+            {
+                Text = value,
+                Font = new Font("Tahoma", 8),
+                ForeColor = Color.FromArgb(110, 100, 120),
+                Location = new Point(175, 6),
+                AutoSize = true
+            };
+
+            row.Controls.Add(nameLabel);
+            row.Controls.Add(valueLabel);
+            Controls.Add(row);
+
+            y += 31;
+        }
+    }
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Applications\Games\Minesweeper.cs ==========
+
+
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace MiniOS.Applications.Games
+{
+    public class Minesweeper : UserControl
+    {
+        private const int Rows = 9;
+        private const int Columns = 9;
+        private const int MineCount = 10;
+        private const int CellSize = 38;
+
+        private readonly Button[,] cells = new Button[Rows, Columns];
+        private readonly bool[,] mines = new bool[Rows, Columns];
+        private readonly bool[,] revealed = new bool[Rows, Columns];
+        private readonly bool[,] flagged = new bool[Rows, Columns];
+
+        private readonly Label statusLabel;
+        private readonly Label mineLabel;
+        private readonly TableLayoutPanel board;
+
+        private bool gameOver;
+        private bool firstClick = true;
+        private int flagsPlaced;
+
+        public Minesweeper()
+        {
+            BackColor = Color.FromArgb(245, 239, 247);
+            Dock = DockStyle.Fill;
+
+            var layout = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12),
+                BackColor = BackColor
+            };
+
+            var header = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 65
+            };
+
+            var title = new Label
+            {
+                Text = "MINESWEEPER",
+                Font = new Font("Tahoma", 12, FontStyle.Bold),
+                ForeColor = Color.FromArgb(90, 75, 110),
+                AutoSize = true,
+                Location = new Point(5, 4)
+            };
+
+            statusLabel = new Label
+            {
+                Text = "Find all 10 mines!",
+                Font = new Font("Tahoma", 9),
+                ForeColor = Color.FromArgb(100, 90, 110),
+                AutoSize = true,
+                Location = new Point(5, 32)
+            };
+
+            mineLabel = new Label
+            {
+                Text = "Mines: 10",
+                Font = new Font("Tahoma", 9, FontStyle.Bold),
+                AutoSize = true,
+                Location = new Point(285, 8)
+            };
+
+            var resetButton = new Button
+            {
+                Text = "New Game",
+                Size = new Size(90, 28),
+                Location = new Point(275, 32),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(225, 210, 240),
+                Font = new Font("Tahoma", 8, FontStyle.Bold)
+            };
+
+            resetButton.Click += (s, e) => ResetGame();
+
+            header.Controls.Add(title);
+            header.Controls.Add(statusLabel);
+            header.Controls.Add(mineLabel);
+            header.Controls.Add(resetButton);
+
+            board = new TableLayoutPanel
+            {
+                RowCount = Rows,
+                ColumnCount = Columns,
+                Size = new Size(Columns * CellSize, Rows * CellSize),
+                BackColor = Color.FromArgb(180, 165, 195),
+                CellBorderStyle = TableLayoutPanelCellBorderStyle.Single,
+                Location = new Point(5, 75)
+            };
+
+            for (int i = 0; i < Rows; i++)
+            {
+                board.RowStyles.Add(
+                    new RowStyle(SizeType.Absolute, CellSize));
+
+                board.ColumnStyles.Add(
+                    new ColumnStyle(SizeType.Absolute, CellSize));
+            }
+
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Columns; c++)
+                {
+                    int row = r;
+                    int col = c;
+
+                    Button cell = new Button
+                    {
+                        Dock = DockStyle.Fill,
+                        Margin = new Padding(0),
+                        FlatStyle = FlatStyle.Flat,
+                        BackColor = Color.FromArgb(220, 210, 230),
+                        Font = new Font("Tahoma", 10, FontStyle.Bold),
+                        Cursor = Cursors.Hand,
+                        TabStop = false
+                    };
+
+                    cell.FlatAppearance.BorderColor =
+                        Color.FromArgb(180, 165, 195);
+
+                    cell.Click += (s, e) => RevealCell(row, col);
+
+                    cell.MouseUp += (s, e) =>
+                    {
+                        if (e.Button == MouseButtons.Right)
+                            ToggleFlag(row, col);
+                    };
+
+                    cells[r, c] = cell;
+                    board.Controls.Add(cell, c, r);
+                }
+            }
+
+            layout.Controls.Add(board);
+            layout.Controls.Add(header);
+            Controls.Add(layout);
+
+            ResetGame();
+        }
+
+        private void ResetGame()
+        {
+            gameOver = false;
+            firstClick = true;
+            flagsPlaced = 0;
+
+            Array.Clear(mines, 0, mines.Length);
+            Array.Clear(revealed, 0, revealed.Length);
+            Array.Clear(flagged, 0, flagged.Length);
+
+            foreach (Button cell in cells)
+            {
+                cell.Text = "";
+                cell.Enabled = true;
+                cell.BackColor = Color.FromArgb(220, 210, 230);
+                cell.ForeColor = Color.Black;
+            }
+
+            PlaceMines();
+
+            statusLabel.Text = "Find all 10 mines!";
+            mineLabel.Text = "Mines: 10";
+        }
+
+        private void PlaceMines()
+        {
+            Random random = new Random();
+            int placed = 0;
+
+            while (placed < MineCount)
+            {
+                int r = random.Next(Rows);
+                int c = random.Next(Columns);
+
+                if (!mines[r, c])
+                {
+                    mines[r, c] = true;
+                    placed++;
+                }
+            }
+        }
+
+        private int CountNearbyMines(int row, int col)
+        {
+            int count = 0;
+
+            for (int r = row - 1; r <= row + 1; r++)
+            {
+                for (int c = col - 1; c <= col + 1; c++)
+                {
+                    if (r >= 0 && r < Rows &&
+                        c >= 0 && c < Columns &&
+                        mines[r, c])
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        private void RevealCell(int row, int col)
+        {
+            if (gameOver || revealed[row, col] || flagged[row, col])
+                return;
+
+            if (firstClick)
+            {
+                firstClick = false;
+
+                if (mines[row, col])
+                {
+                    mines[row, col] = false;
+
+                    int safeRow;
+                    int safeCol;
+
+                    do
+                    {
+                        safeRow = new Random().Next(Rows);
+                        safeCol = new Random().Next(Columns);
+                    }
+                    while (mines[safeRow, safeCol]);
+
+                    mines[safeRow, safeCol] = true;
+                }
+            }
+
+            if (mines[row, col])
+            {
+                cells[row, col].Text = "*";
+                cells[row, col].BackColor = Color.FromArgb(255, 150, 160);
+                EndGame(false);
+                return;
+            }
+
+            RevealSafeCell(row, col);
+            CheckWin();
+        }
+
+        private void RevealSafeCell(int row, int col)
+        {
+            if (row < 0 || row >= Rows ||
+                col < 0 || col >= Columns ||
+                revealed[row, col] || mines[row, col] ||
+                flagged[row, col])
+                return;
+
+            revealed[row, col] = true;
+
+            Button cell = cells[row, col];
+            cell.Enabled = false;
+            cell.BackColor = Color.FromArgb(240, 235, 245);
+
+            int nearby = CountNearbyMines(row, col);
+
+            if (nearby > 0)
+            {
+                cell.Text = nearby.ToString();
+                cell.ForeColor = nearby switch
+                {
+                    1 => Color.Blue,
+                    2 => Color.Green,
+                    3 => Color.Red,
+                    4 => Color.DarkBlue,
+                    5 => Color.DarkRed,
+                    _ => Color.Purple
+                };
+            }
+            else
+            {
+                cell.Text = "";
+
+                for (int r = row - 1; r <= row + 1; r++)
+                {
+                    for (int c = col - 1; c <= col + 1; c++)
+                    {
+                        if (r != row || c != col)
+                            RevealSafeCell(r, c);
+                    }
+                }
+            }
+        }
+
+        private void ToggleFlag(int row, int col)
+        {
+            if (gameOver || revealed[row, col])
+                return;
+
+            flagged[row, col] = !flagged[row, col];
+
+            cells[row, col].Text = flagged[row, col] ? "F" : "";
+            cells[row, col].ForeColor = Color.FromArgb(220, 80, 130);
+
+            flagsPlaced += flagged[row, col] ? 1 : -1;
+            mineLabel.Text = $"Mines: {MineCount - flagsPlaced}";
+        }
+
+        private void CheckWin()
+        {
+            int safeCells = Rows * Columns - MineCount;
+            int revealedCells = 0;
+
+            foreach (bool value in revealed)
+            {
+                if (value)
+                    revealedCells++;
+            }
+
+            if (revealedCells == safeCells)
+                EndGame(true);
+        }
+
+        private void EndGame(bool won)
+        {
+            gameOver = true;
+
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Columns; c++)
+                {
+                    if (mines[r, c])
+                    {
+                        cells[r, c].Text = "*";
+                        cells[r, c].BackColor =
+                            Color.FromArgb(255, 190, 195);
+                    }
+
+                    cells[r, c].Enabled = false;
+                }
+            }
+
+            statusLabel.Text = won
+                ? "You won! All clear!"
+                : "BOOM! Game over.";
+        }
+    }
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Applications\Games\SnakeGame.cs ==========
+
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace MiniOS.Applications.Games
+{
+    public class SnakeGame : UserControl
+    {
+        private const int CellSize = 20;
+        private const int Columns = 20;
+        private const int Rows = 14;
+
+        private readonly List<Point> snake = new List<Point>();
+        private readonly System.Windows.Forms.Timer gameTimer;
+
+        private Point food;
+        private Point direction = new Point(1, 0);
+        private Point nextDirection = new Point(1, 0);
+
+        private readonly Label scoreLabel;
+        private readonly Label statusLabel;
+        private readonly Button startButton;
+        private readonly Panel gameBoard;
+
+        private readonly Random random = new Random();
+
+        private int score = 0;
+        private bool gameOver = false;
+        private bool gameStarted = false;
+
+        public SnakeGame()
+        {
+            Dock = DockStyle.Fill;
+            BackColor = Color.FromArgb(245, 238, 248);
+            TabStop = true;
+
+            Label title = new Label
+            {
+                Text = "SNAKE",
+                Dock = DockStyle.Top,
+                Height = 40,
+                Font = new Font("Tahoma", 17, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 70, 130),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+
+            scoreLabel = new Label
+            {
+                Text = "Score: 0",
+                Dock = DockStyle.Top,
+                Height = 28,
+                Font = new Font("Tahoma", 10, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+
+            statusLabel = new Label
+            {
+                Text = "Press Start to play!",
+                Dock = DockStyle.Top,
+                Height = 28,
+                Font = new Font("Tahoma", 9),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+
+            gameBoard = new Panel
+            {
+                Size = new Size(
+                    Columns * CellSize,
+                    Rows * CellSize),
+                BackColor = Color.FromArgb(35, 35, 45),
+                BorderStyle = BorderStyle.FixedSingle
+            };
+
+            startButton = new Button
+            {
+                Text = "START GAME",
+                Size = new Size(130, 35),
+                Font = new Font("Tahoma", 9, FontStyle.Bold),
+                BackColor = Color.FromArgb(210, 190, 235),
+                FlatStyle = FlatStyle.Flat
+            };
+
+            startButton.FlatAppearance.BorderSize = 0;
+            startButton.Click += (s, e) =>
+            {
+                if (gameOver || !gameStarted)
+                    StartGame();
+                else
+                    StartGame();
+            };
+
+            TableLayoutPanel layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 5
+            };
+
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+
+            Panel boardContainer = new Panel
+            {
+                Dock = DockStyle.Fill
+            };
+
+            boardContainer.Controls.Add(gameBoard);
+
+            boardContainer.Resize += (s, e) =>
+            {
+                gameBoard.Left =
+                    (boardContainer.ClientSize.Width - gameBoard.Width) / 2;
+
+                gameBoard.Top =
+                    (boardContainer.ClientSize.Height - gameBoard.Height) / 2;
+            };
+
+            Panel buttonContainer = new Panel
+            {
+                Dock = DockStyle.Fill
+            };
+
+            buttonContainer.Controls.Add(startButton);
+
+            buttonContainer.Resize += (s, e) =>
+            {
+                startButton.Left =
+                    (buttonContainer.ClientSize.Width - startButton.Width) / 2;
+
+                startButton.Top =
+                    (buttonContainer.ClientSize.Height - startButton.Height) / 2;
+            };
+
+            layout.Controls.Add(title, 0, 0);
+            layout.Controls.Add(scoreLabel, 0, 1);
+            layout.Controls.Add(statusLabel, 0, 2);
+            layout.Controls.Add(boardContainer, 0, 3);
+            layout.Controls.Add(buttonContainer, 0, 4);
+
+            Controls.Add(layout);
+
+            gameBoard.Paint += DrawGame;
+
+            gameTimer = new System.Windows.Forms.Timer
+            {
+               Interval = 140
+            };
+
+            gameTimer.Tick += (s, e) => MoveSnake();
+
+            ResetGame();
+        }
+
+        private void StartGame()
+        {
+            ResetGame();
+
+            gameStarted = true;
+            gameOver = false;
+
+            statusLabel.Text = "Use arrow keys to move!";
+            startButton.Text = "RESTART";
+
+            Focus();
+            gameTimer.Start();
+
+            Invalidate();
+            gameBoard.Invalidate();
+        }
+
+        private void ResetGame()
+        {
+            gameTimer?.Stop();
+
+            snake.Clear();
+
+            snake.Add(new Point(5, 6));
+            snake.Add(new Point(4, 6));
+            snake.Add(new Point(3, 6));
+
+            direction = new Point(1, 0);
+            nextDirection = new Point(1, 0);
+
+            score = 0;
+            gameOver = false;
+            gameStarted = false;
+
+            scoreLabel.Text = "Score: 0";
+            statusLabel.Text = "Press Start to play!";
+            startButton.Text = "START GAME";
+
+            SpawnFood();
+
+            gameBoard.Invalidate();
+        }
+
+        private void SpawnFood()
+        {
+            do
+            {
+                food = new Point(
+                    random.Next(0, Columns),
+                    random.Next(0, Rows)
+                );
+            }
+            while (snake.Contains(food));
+        }
+
+        private void MoveSnake()
+        {
+            direction = nextDirection;
+
+            Point head = snake[0];
+
+            Point newHead = new Point(
+                head.X + direction.X,
+                head.Y + direction.Y
+            );
+
+            bool eating = newHead == food;
+
+            // WALL COLLISION
+
+            if (newHead.X < 0 || newHead.X >= Columns ||
+                newHead.Y < 0 || newHead.Y >= Rows)
+            {
+                EndGame();
+                return;
+            }
+
+            // SELF COLLISION
+
+            int bodyLengthToCheck = eating
+                ? snake.Count
+                : snake.Count - 1;
+
+            for (int i = 0; i < bodyLengthToCheck; i++)
+            {
+                if (snake[i] == newHead)
+                {
+                    EndGame();
+                    return;
+                }
+            }
+
+            snake.Insert(0, newHead);
+
+            if (eating)
+            {
+                score += 10;
+                scoreLabel.Text = "Score: " + score;
+                SpawnFood();
+            }
+            else
+            {
+                snake.RemoveAt(snake.Count - 1);
+            }
+
+            gameBoard.Invalidate();
+        }
+
+        private void EndGame()
+        {
+            gameTimer.Stop();
+
+            gameOver = true;
+            gameStarted = false;
+
+            statusLabel.Text = "GAME OVER! Final score: " + score;
+            startButton.Text = "PLAY AGAIN";
+
+            gameBoard.Invalidate();
+        }
+
+        private void DrawGame(object? sender, PaintEventArgs e)
+        {
+            Graphics graphics = e.Graphics;
+
+            // GRID
+
+            using Pen gridPen = new Pen(Color.FromArgb(55, 55, 65));
+
+            for (int x = 0; x <= Columns; x++)
+            {
+                graphics.DrawLine(
+                    gridPen,
+                    x * CellSize,
+                    0,
+                    x * CellSize,
+                    Rows * CellSize
+                );
+            }
+
+            for (int y = 0; y <= Rows; y++)
+            {
+                graphics.DrawLine(
+                    gridPen,
+                    0,
+                    y * CellSize,
+                    Columns * CellSize,
+                    y * CellSize
+                );
+            }
+
+            // FOOD
+
+            using SolidBrush foodBrush =
+                new SolidBrush(Color.FromArgb(255, 115, 155));
+
+            graphics.FillEllipse(
+                foodBrush,
+                food.X * CellSize + 2,
+                food.Y * CellSize + 2,
+                CellSize - 4,
+                CellSize - 4
+            );
+
+            // SNAKE
+
+            for (int i = 0; i < snake.Count; i++)
+            {
+                Point part = snake[i];
+
+                Color partColor = i == 0
+                    ? Color.FromArgb(160, 230, 175)
+                    : Color.FromArgb(100, 190, 135);
+
+                using SolidBrush snakeBrush = new SolidBrush(partColor);
+
+                graphics.FillRectangle(
+                    snakeBrush,
+                    part.X * CellSize + 1,
+                    part.Y * CellSize + 1,
+                    CellSize - 2,
+                    CellSize - 2
+                );
+            }
+
+            // GAME OVER OVERLAY
+
+            if (gameOver)
+            {
+                using SolidBrush overlay = new SolidBrush(
+                    Color.FromArgb(150, 20, 20, 30));
+
+                graphics.FillRectangle(
+                    overlay,
+                    0,
+                    0,
+                    gameBoard.Width,
+                    gameBoard.Height
+                );
+
+                using Font messageFont =
+                    new Font("Tahoma", 18, FontStyle.Bold);
+
+                using SolidBrush messageBrush =
+                    new SolidBrush(Color.White);
+
+                string message = "GAME OVER";
+
+                SizeF textSize =
+                    graphics.MeasureString(message, messageFont);
+
+                graphics.DrawString(
+                    message,
+                    messageFont,
+                    messageBrush,
+                    (gameBoard.Width - textSize.Width) / 2,
+                    (gameBoard.Height - textSize.Height) / 2
+                );
+            }
+        }
+
+        protected override bool IsInputKey(Keys keyData)
+        {
+            if (keyData == Keys.Up ||
+                keyData == Keys.Down ||
+                keyData == Keys.Left ||
+                keyData == Keys.Right)
+            {
+                return true;
+            }
+
+            return base.IsInputKey(keyData);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+
+            if (!gameStarted || gameOver)
+                return;
+
+            switch (e.KeyCode)
+            {
+                case Keys.Up:
+                    if (direction.Y != 1)
+                        nextDirection = new Point(0, -1);
+                    break;
+
+                case Keys.Down:
+                    if (direction.Y != -1)
+                        nextDirection = new Point(0, 1);
+                    break;
+
+                case Keys.Left:
+                    if (direction.X != 1)
+                        nextDirection = new Point(-1, 0);
+                    break;
+
+                case Keys.Right:
+                    if (direction.X != -1)
+                        nextDirection = new Point(1, 0);
+                    break;
+            }
+
+            e.Handled = true;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                gameTimer?.Dispose();
+
+            base.Dispose(disposing);
+        }
+    }
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Applications\Games\TicTacToe.cs ==========
+
+
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace MiniOS.Applications.Games
+{
+    public class TicTacToe : UserControl
+    {
+        private readonly Button[] cells = new Button[9];
+        private readonly Label statusLabel;
+        private bool xTurn = true;
+        private bool gameOver = false;
+
+        public TicTacToe()
+        {
+            BackColor = Color.FromArgb(245, 238, 248);
+            Dock = DockStyle.Fill;
+
+            Label title = new Label
+            {
+                Text = "TIC-TAC-TOE",
+                Font = new Font("Tahoma", 17, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 70, 130),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Dock = DockStyle.Top,
+                Height = 55
+            };
+
+            statusLabel = new Label
+            {
+                Text = "Player X's turn",
+                Font = new Font("Tahoma", 11, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Dock = DockStyle.Top,
+                Height = 40
+            };
+
+            TableLayoutPanel board = new TableLayoutPanel
+            {
+                RowCount = 3,
+                ColumnCount = 3,
+                Size = new Size(270, 270),
+                BackColor = Color.FromArgb(190, 170, 210),
+                Padding = new Padding(3),
+                Anchor = AnchorStyles.None
+            };
+
+            for (int i = 0; i < 3; i++)
+            {
+                board.RowStyles.Add(
+                    new RowStyle(SizeType.Percent, 33.33F));
+
+                board.ColumnStyles.Add(
+                    new ColumnStyle(SizeType.Percent, 33.33F));
+            }
+
+            for (int i = 0; i < 9; i++)
+            {
+                Button cell = new Button
+                {
+                    Dock = DockStyle.Fill,
+                    Margin = new Padding(3),
+                    Text = "",
+                    Font = new Font("Tahoma", 25, FontStyle.Bold),
+                    BackColor = Color.White,
+                    FlatStyle = FlatStyle.Flat,
+                    ForeColor = Color.FromArgb(100, 70, 130),
+                    Tag = i
+                };
+
+                cell.FlatAppearance.BorderSize = 0;
+                cell.Click += Cell_Click;
+
+                cells[i] = cell;
+                board.Controls.Add(cell, i % 3, i / 3);
+            }
+
+            Button restartButton = new Button
+            {
+                Text = "NEW GAME",
+                Font = new Font("Tahoma", 10, FontStyle.Bold),
+                Size = new Size(130, 38),
+                BackColor = Color.FromArgb(210, 190, 235),
+                FlatStyle = FlatStyle.Flat,
+                Anchor = AnchorStyles.None
+            };
+
+            restartButton.FlatAppearance.BorderSize = 0;
+            restartButton.Click += (s, e) => ResetGame();
+
+            TableLayoutPanel layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 4,
+                BackColor = BackColor
+            };
+
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
+
+            Panel boardContainer = new Panel
+            {
+                Dock = DockStyle.Fill
+            };
+
+            board.Anchor = AnchorStyles.None;
+
+            boardContainer.Controls.Add(board);
+
+            boardContainer.Resize += (s, e) =>
+            {
+                board.Left = (boardContainer.ClientSize.Width - board.Width) / 2;
+                board.Top = (boardContainer.ClientSize.Height - board.Height) / 2;
+            };
+
+            layout.Controls.Add(title, 0, 0);
+            layout.Controls.Add(statusLabel, 0, 1);
+            layout.Controls.Add(boardContainer, 0, 2);
+            layout.Controls.Add(restartButton, 0, 3);
+
+            Controls.Add(layout);
+        }
+
+        private void Cell_Click(object? sender, EventArgs e)
+        {
+            if (gameOver || sender is not Button cell)
+                return;
+
+            if (cell.Text != "")
+                return;
+
+            cell.Text = xTurn ? "X" : "O";
+
+            cell.ForeColor = xTurn
+                ? Color.FromArgb(100, 70, 150)
+                : Color.FromArgb(220, 100, 145);
+
+            if (CheckWinner())
+            {
+                statusLabel.Text = $"Player {(xTurn ? "X" : "O")} wins!";
+                gameOver = true;
+                return;
+            }
+
+            bool boardFull = true;
+
+            foreach (Button button in cells)
+            {
+                if (button.Text == "")
+                {
+                    boardFull = false;
+                    break;
+                }
+            }
+
+            if (boardFull)
+            {
+                statusLabel.Text = "It's a draw!";
+                gameOver = true;
+                return;
+            }
+
+            xTurn = !xTurn;
+            statusLabel.Text = $"Player {(xTurn ? "X" : "O")}'s turn";
+        }
+
+        private bool CheckWinner()
+        {
+            int[,] combinations =
+            {
+                { 0, 1, 2 },
+                { 3, 4, 5 },
+                { 6, 7, 8 },
+                { 0, 3, 6 },
+                { 1, 4, 7 },
+                { 2, 5, 8 },
+                { 0, 4, 8 },
+                { 2, 4, 6 }
+            };
+
+            for (int i = 0; i < 8; i++)
+            {
+                int a = combinations[i, 0];
+                int b = combinations[i, 1];
+                int c = combinations[i, 2];
+
+                if (cells[a].Text != "" &&
+                    cells[a].Text == cells[b].Text &&
+                    cells[b].Text == cells[c].Text)
+                {
+                    cells[a].BackColor = Color.FromArgb(225, 210, 245);
+                    cells[b].BackColor = Color.FromArgb(225, 210, 245);
+                    cells[c].BackColor = Color.FromArgb(225, 210, 245);
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void ResetGame()
+        {
+            xTurn = true;
+            gameOver = false;
+            statusLabel.Text = "Player X's turn";
+
+            foreach (Button cell in cells)
+            {
+                cell.Text = "";
+                cell.BackColor = Color.White;
+            }
+        }
+    }
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Components\RetroWallpaper.cs ==========
+
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using MiniOS.Styles;
+
+namespace MiniOS.Components
+{
+    public class RetroWallpaper : Control
+    {
+        public RetroWallpaper()
+        {
+            Dock = DockStyle.Fill;
+            DoubleBuffered = true;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            int w = Width;
+            int h = Height;
+
+            // Alternative wallpapers
+            if (Theme.WallpaperStyle != "Retro Landscape")
+            {
+                Color background = Theme.WallpaperStyle switch
+                {
+                    "Soft Pink" => Color.FromArgb(255, 225, 235),
+                    "Lavender Dream" => Color.FromArgb(218, 207, 255),
+                    "Mint Desktop" => Color.FromArgb(210, 239, 220),
+                    "Classic Teal" => Color.FromArgb(0, 128, 128),
+                    _ => Color.FromArgb(70, 160, 220)
+                };
+
+                using (SolidBrush brush = new SolidBrush(background))
+                {
+                    g.FillRectangle(brush, 0, 0, w, h);
+                }
+
+                return;
+            }
+
+            // Original blue sky
+            using (LinearGradientBrush sky = new LinearGradientBrush(
+                new Rectangle(0, 0, w, h),
+                Color.FromArgb(70, 160, 220),
+                Color.FromArgb(190, 225, 245),
+                LinearGradientMode.Vertical))
+            {
+                g.FillRectangle(sky, 0, 0, w, h);
+            }
+
+            // Sun
+            using (SolidBrush sun = new SolidBrush(
+                Color.FromArgb(255, 245, 190)))
+            {
+                g.FillEllipse(sun, w - 190, 65, 85, 85);
+            }
+
+            // Clouds
+            DrawCloud(g, 120, 100);
+            DrawCloud(g, w / 2, 155);
+            DrawCloud(g, w - 350, 90);
+
+            // Distant green hills
+            using (GraphicsPath hill = new GraphicsPath())
+            {
+                hill.AddBezier(
+                    0, h * 0.72f,
+                    w * 0.25f, h * 0.35f,
+                    w * 0.48f, h * 0.83f,
+                    w * 0.7f, h * 0.62f);
+
+                hill.AddBezier(
+                    w * 0.7f, h * 0.62f,
+                    w * 0.85f, h * 0.45f,
+                    w * 0.93f, h * 0.55f,
+                    w, h * 0.48f);
+
+                hill.AddLine(w, h * 0.48f, w, h);
+                hill.AddLine(w, h, 0, h);
+                hill.CloseFigure();
+
+                using (SolidBrush green = new SolidBrush(
+                    Color.FromArgb(95, 175, 85)))
+                {
+                    g.FillPath(green, hill);
+                }
+            }
+
+            // Foreground hill
+            using (GraphicsPath foreground = new GraphicsPath())
+            {
+                foreground.AddBezier(
+                    0, h * 0.82f,
+                    w * 0.3f, h * 0.58f,
+                    w * 0.55f, h * 0.95f,
+                    w * 0.78f, h * 0.72f);
+
+                foreground.AddBezier(
+                    w * 0.78f, h * 0.72f,
+                    w * 0.9f, h * 0.62f,
+                    w * 0.95f, h * 0.67f,
+                    w, h * 0.65f);
+
+                foreground.AddLine(w, h * 0.65f, w, h);
+                foreground.AddLine(w, h, 0, h);
+                foreground.CloseFigure();
+
+                using (SolidBrush grass = new SolidBrush(
+                    Color.FromArgb(45, 135, 55)))
+                {
+                    g.FillPath(grass, foreground);
+                }
+            }
+        }
+
+        private void DrawCloud(Graphics g, int x, int y)
+        {
+            using (SolidBrush cloud = new SolidBrush(Color.White))
+            {
+                g.FillEllipse(cloud, x, y + 15, 65, 35);
+                g.FillEllipse(cloud, x + 25, y, 65, 50);
+                g.FillEllipse(cloud, x + 55, y + 15, 65, 35);
+            }
+        }
+    }
+}
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Components\RetroWindow.cs ==========
+
+
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using MiniOS.Styles;
+
+namespace MiniOS.Components
+{
+    public class RetroWindow : UserControl
+    {
+        private Panel titleBar;
+        private Label titleLabel;
+        private Button minimizeButton;
+        private Button maximizeButton;
+        private Button closeButton;
+
+        private Point dragStartScreen;
+        private Point dragStartWindow;
+        private Rectangle previousBounds;
+
+        private bool dragging;
+        private bool isMaximized;
+
+        public Panel ContentPanel { get; private set; }
+
+        public bool IsMinimized { get; private set; }
+
+        public bool IsMaximized => isMaximized;
+
+        // Events used by Form1.cs
+        public event EventHandler WindowActivated;
+        public event EventHandler WindowStateChanged;
+        public event EventHandler WindowClosed;
+
+        public RetroWindow(string title, bool pastel = false)
+        {
+            Size = new Size(500, 350);
+            BackColor = Theme.WindowGrey;
+            BorderStyle = BorderStyle.FixedSingle;
+
+            // Title bar
+            titleBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 30,
+                BackColor = pastel
+                    ? Theme.PinkTitle
+                    : Theme.DarkBlue
+            };
+
+            titleLabel = new Label
+            {
+                Text = title,
+                ForeColor = Color.White,
+                Font = Theme.TitleFont,
+                AutoSize = true,
+                Location = new Point(8, 7)
+            };
+
+            // Window controls
+            minimizeButton = CreateButton("_");
+            maximizeButton = CreateButton("M");
+            closeButton = CreateButton("X");
+
+            minimizeButton.Location = new Point(Width - 86, 4);
+            maximizeButton.Location = new Point(Width - 58, 4);
+            closeButton.Location = new Point(Width - 30, 4);
+
+            minimizeButton.Anchor =
+                AnchorStyles.Top | AnchorStyles.Right;
+
+            maximizeButton.Anchor =
+                AnchorStyles.Top | AnchorStyles.Right;
+
+            closeButton.Anchor =
+                AnchorStyles.Top | AnchorStyles.Right;
+
+            minimizeButton.Click += (s, e) => MinimizeWindow();
+            maximizeButton.Click += (s, e) => ToggleMaximize();
+            closeButton.Click += (s, e) => CloseWindow();
+
+            titleBar.Controls.Add(titleLabel);
+            titleBar.Controls.Add(minimizeButton);
+            titleBar.Controls.Add(maximizeButton);
+            titleBar.Controls.Add(closeButton);
+
+            // Application content
+            ContentPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                Padding = new Padding(8)
+            };
+
+            Controls.Add(ContentPanel);
+            Controls.Add(titleBar);
+
+            // Dragging
+            titleBar.MouseDown += StartDragging;
+            titleLabel.MouseDown += StartDragging;
+
+            titleBar.MouseMove += DragWindow;
+            titleLabel.MouseMove += DragWindow;
+
+            titleBar.MouseUp += StopDragging;
+            titleLabel.MouseUp += StopDragging;
+
+            // Activate when clicked
+            RegisterActivationHandlers(this);
+        }
+
+        private Button CreateButton(string text)
+        {
+            return new Button
+            {
+                Text = text,
+                Size = new Size(25, 22),
+                FlatStyle = FlatStyle.Standard,
+                Font = new Font("Tahoma", 8, FontStyle.Bold),
+                TabStop = false
+            };
+        }
+
+        // Register activation for existing and future controls
+        private void RegisterActivationHandlers(Control control)
+        {
+            control.MouseDown += (s, e) => ActivateWindow();
+
+            foreach (Control child in control.Controls)
+            {
+                RegisterActivationHandlers(child);
+            }
+
+            control.ControlAdded += (s, e) =>
+            {
+                RegisterActivationHandlers(e.Control);
+            };
+        }
+
+        // Bring window forward
+        public void ActivateWindow()
+        {
+            if (IsMinimized)
+                return;
+
+            BringToFront();
+
+            WindowActivated?.Invoke(this, EventArgs.Empty);
+        }
+
+        // Minimize
+        public void MinimizeWindow()
+        {
+            if (IsMinimized)
+                return;
+
+            IsMinimized = true;
+            Visible = false;
+
+            WindowStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        // Restore
+        public void RestoreWindow()
+        {
+            IsMinimized = false;
+            Visible = true;
+
+            BringToFront();
+
+            WindowStateChanged?.Invoke(this, EventArgs.Empty);
+
+            ActivateWindow();
+        }
+
+        // Maximize / restore size
+        public void ToggleMaximize()
+        {
+            if (Parent == null)
+                return;
+
+            if (!isMaximized)
+            {
+                previousBounds = Bounds;
+
+                int availableHeight = Parent.ClientSize.Height;
+
+                Control taskbar =
+                    Parent.Controls["MiniOSTaskbar"];
+
+                if (taskbar != null)
+                {
+                    availableHeight -= taskbar.Height;
+                }
+
+                Bounds = new Rectangle(
+                    0,
+                    0,
+                    Parent.ClientSize.Width,
+                    availableHeight
+                );
+
+                isMaximized = true;
+                maximizeButton.Text = "R";
+            }
+            else
+            {
+                Bounds = previousBounds;
+
+                isMaximized = false;
+                maximizeButton.Text = "M";
+            }
+
+            ActivateWindow();
+        }
+
+        // Close
+        private void CloseWindow()
+        {
+            WindowClosed?.Invoke(this, EventArgs.Empty);
+
+            Dispose();
+        }
+
+        // Start dragging
+        private void StartDragging(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || isMaximized)
+                return;
+
+            dragging = true;
+
+            dragStartScreen = Cursor.Position;
+            dragStartWindow = Location;
+
+            Control source = sender as Control;
+
+            if (source != null)
+                source.Capture = true;
+        }
+
+        // Move window
+        private void DragWindow(object sender, MouseEventArgs e)
+        {
+            if (!dragging || Parent == null)
+                return;
+
+            Point currentScreen = Cursor.Position;
+
+            int dx = currentScreen.X - dragStartScreen.X;
+            int dy = currentScreen.Y - dragStartScreen.Y;
+
+            Location = new Point(
+                dragStartWindow.X + dx,
+                dragStartWindow.Y + dy
+            );
+        }
+
+        // Stop dragging
+        private void StopDragging(object sender, MouseEventArgs e)
+        {
+            dragging = false;
+
+            Control source = sender as Control;
+
+            if (source != null)
+                source.Capture = false;
+        }
+    }
+}
+
+
+
+========== FILE: C:\Users\admin\MiniOS\MiniOS\Styles\Themes.cs ==========
+
+using System.Drawing;
+
+namespace MiniOS.Styles
+{
+    public static class Theme
+    {
+        // Classic Windows colours
+        public static Color DesktopBlue =
+            Color.FromArgb(0, 128, 128);
+
+        public static Color WindowGrey =
+            Color.FromArgb(192, 192, 192);
+
+        public static Color DarkBlue =
+            Color.FromArgb(0, 0, 128);
+
+        public static Color WindowsBlue =
+            Color.FromArgb(16, 132, 208);
+
+        // MiniOS pastel accents
+        public static Color PastelPink =
+            Color.FromArgb(255, 217, 230);
+
+        public static Color PinkTitle =
+            Color.FromArgb(234, 113, 148);
+
+        public static Color Lavender =
+            Color.FromArgb(199, 185, 255);
+
+        public static Color Mint =
+            Color.FromArgb(216, 243, 220);
+
+        public static Color White = Color.White;
+        public static Color Black = Color.Black;
+
+        // User-customizable appearance
+        public static Color AccentColor = PastelPink;
+        public static string WallpaperStyle = "Retro Landscape";
+
+        // Default appearance
+        public static void RestoreDefaults()
+        {
+            AccentColor = PastelPink;
+            WallpaperStyle = "Retro Landscape";
+        }
+
+        // Fonts
+        public static Font MainFont =
+            new Font("Tahoma", 9F);
+
+        public static Font TitleFont =
+            new Font("Tahoma", 9F, FontStyle.Bold);
+
+        public static Font PixelFont =
+            new Font("Consolas", 10F);
+    }
+}
